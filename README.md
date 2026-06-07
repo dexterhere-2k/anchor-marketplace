@@ -1,39 +1,80 @@
-# NFT Staking (Metaplex Core + Anchor)
+# anchor-marketplace-core
 
-This repository contains a Solana Anchor program for in-place NFT staking utilizing Metaplex Core (MPL Core) assets. 
+An on-chain NFT marketplace on Solana built with Anchor and Metaplex Core. Sellers list MPL Core assets at a fixed SOL price, buyers purchase them and earn SPL reward tokens, and the marketplace admin collects a configurable protocol fee from each sale.
 
-Unlike traditional staking which transfers assets to a program-owned vault, this project stakes NFTs in-place. It utilizes MPL Core's plugin system to freeze the asset inside the user's own wallet and calculates rewards dynamically upon unstaking.
+---
 
-## Core Features
+## What it does
 
-- **In-place Staking**: Freezes the asset within the owner's wallet using the `FreezeDelegate` plugin.
-- **Dynamic Reward Calculations**: Calculates token rewards based on daily rates (in basis points) and total elapsed days since staking.
-- **Configurable Locking**: Enforces a minimum staking duration (freeze period) before an asset can be thawed and unstaked.
+The program handles the full lifecycle of a peer-to-peer NFT sale:
 
-## Program Reference
+1. An **admin** initializes the marketplace with a name and a fee (in basis points). This creates the marketplace config account, a SOL treasury, and a rewards token mint.
+2. A **seller** lists an MPL Core asset by transferring it into a listing PDA and setting a price in lamports.
+3. A **buyer** purchases the listing — SOL flows to the seller (minus the fee), the NFT transfers to the buyer, and the buyer receives one reward token.
+4. A **seller** can cancel their listing at any time and get the NFT back.
+5. The **admin** can withdraw accumulated protocol fees from the treasury whenever they want.
 
-- **Program ID**: `BDwdkG9VFFsT21iVGjqmnRuvEJzAQiYzsHTiiLrkx5as`
-- **Key Accounts**:
-  - `Config`: Staking configuration PDA derived via `["config", collection_address]`.
-  - `Rewards Mint`: SPL Mint PDA used to pay out rewards, derived via `["rewards_mint", config_address]`.
-  - `Update Authority`: Program-owned PDA that manages the collection's update permissions, derived via `["update_authority", collection_address]`.
+---
 
-## Setup & Testing
+## Program ID
 
-### Build
-Compile the smart contracts:
+`HHBCZzMZN2eNtQCKNexgkksuWMZwn8A5afBMTvUaKzEz`
+
+---
+
+## On-chain state
+
+**Marketplace** — one per deployment, seeded by `["marketplace", name]`
+
+Stores the admin key, the fee rate, PDA bumps, and the marketplace name.
+
+**Listing** — one per listed asset, seeded by `["listing", asset_pubkey]`
+
+Stores the seller, the asset address, the asking price, and the PDA bump. Closed automatically when bought or delisted.
+
+---
+
+## Reward tokens
+
+Every buyer gets 1 reward token minted to them on purchase. The mint is owned by the marketplace PDA and has 6 decimals. The admin has no special control over the mint — only the program can mint.
+
+---
+
+## Getting started
+
+You'll need Rust, Solana CLI, Anchor `0.31.1`, and Yarn.
+
 ```bash
+# Build the program
 anchor build
+
+# Run the full test suite against a local validator
+anchor test
 ```
 
-### Test
-Integration tests require [Surfpool](https://surfpool.dev) to simulate time travel (advancing the cluster timestamp past the freeze period):
+---
 
-1. Start Surfpool in a separate terminal:
-   ```bash
-   surfpool start
-   ```
-2. Run the test suite:
-   ```bash
-   anchor test --skip-local-validator
-   ```
+## Source layout
+
+```
+programs/anchor-marketplace-core/src/
+├── lib.rs                    # Entry point, instruction dispatch
+├── state.rs                  # Marketplace and Listing account definitions
+├── errors.rs                 # Custom program errors
+└── instructions/
+    ├── initialize.rs         # Set up marketplace, treasury, rewards mint
+    ├── list.rs               # Transfer asset into listing PDA
+    ├── buy.rs                # Execute purchase, distribute SOL, mint reward
+    ├── delist.rs             # Return asset to seller, close listing
+    └── withdraw_fees.rs      # Admin pulls SOL from treasury
+tests/
+└── anchor-marketplace-core.ts
+```
+
+---
+
+## Stack
+
+- `anchor-lang` `0.31.1`
+- `anchor-spl` `0.31.1`
+- `mpl-core` `0.11.1`
